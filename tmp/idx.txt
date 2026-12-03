@@ -518,6 +518,13 @@ details.more{margin:18px 0 6px}details.more>summary{cursor:pointer;font-weight:6
 .sa-tbl td.sa-q{background:var(--warn-soft)}
 .sa-sel{font:inherit;font-size:.92rem;padding:4px 6px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--fg);min-height:36px}
 .sa-tr{display:block;color:var(--muted);font-size:.78rem;margin-top:2px}
+
+/* Évaluation : durée imposée */
+.dmodes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 10px}
+@media (max-width:560px){.dmodes{grid-template-columns:1fr}}
+.nselw{display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer}
+.nselw input{width:20px;height:20px;flex:none;margin:0}
+.mixl.dmode select{opacity:.75}
 /* Styles limités au cours collectif, sans effet sur les fractions existantes. */
 .cc-join{border-left:4px solid #294f74;margin-top:18px}
 .cc-heading{display:flex;justify-content:space-between;gap:24px;align-items:start;margin:26px 0 16px}
@@ -2653,6 +2660,12 @@ function buildEval(cfg,name){
           try{const cand=gg.run();const key=cand.prompt+cand.fig;if(seen.has(key))continue;const h=hardness(cand);if(h>bs){bs=h;best=cand;bg=gg}}catch(e){}}
         if(best){seen.add(best.prompt+best.fig);q=best;g=bg}
       }
+      // Évaluations « standard » (créées à partir de la version 27) : une question sur deux est la plus difficile
+      // de deux tirages du même type de question. Même automatisme, mêmes exigences, seulement des valeurs un peu moins rondes.
+      else if(cfg.plus&&slot%2===0){let best=null,bs=-1;
+        for(let c=0;c<2;c++){try{const cand=g.run();const key=cand.prompt+cand.fig;if(seen.has(key))continue;const h=hardness(cand);if(h>bs){bs=h;best=cand}}catch(e){}}
+        if(best){seen.add(best.prompt+best.fig);q=best}
+      }
       slot++;
       for(let k=0;k<80&&!q;k++){try{const c=g.run();const key=c.prompt+c.fig;if(!seen.has(key)){seen.add(key);q=c}}catch(e){}}
       if(!q)throw new Error('génération impossible : '+g.tag);
@@ -4543,8 +4556,12 @@ function newView(box){
   box.innerHTML=`<button class="back" data-action="plist">Retour aux évaluations</button>
   <div class="panel"><h2>Nouvelle évaluation</h2>
     <div class="field"><label for="ntitle">Titre (visible par les élèves)</label><input id="ntitle" type="text" value="${SITE_TS?'Questions de cours du':'Automatismes du'} ${today}" maxlength="60"></div>
-    <fieldset class="field"><legend>Nombre de questions par ${SITE_TS?'chapitre':'automatisme'}</legend>
-      <div class="mixl">${PTOPICS.map(t=>`<label class="mixr" for="nq-${t.id}"><span>${typo(ptName(t))}</span><select id="nq-${t.id}" name="nmix" data-t="${t.id}">${Array.from({length:t.nq?Math.min(13,t.nq+1):16},(_,k)=>`<option>${k}</option>`).join('')}</select></label>`).join('')}</div>
+    <fieldset class="field"><legend>${SITE_TS?'Chapitres':'Automatismes'} et nombre de questions</legend>
+      <div class="dmodes" role="radiogroup" aria-label="Ce que je choisis">
+        <label class="chk"><input type="radio" name="nmode" value="nb" checked><span><b>Je choisis le nombre de questions</b><small>Pour chaque ${SITE_TS?'chapitre':'automatisme'}.</small></span></label>
+        <label class="chk"><input type="radio" name="nmode" value="duree"><span><b>Je choisis la durée</b><small>Je coche les ${SITE_TS?'chapitres':'automatismes'} ; le nombre de questions est calculé.</small></span></label>
+      </div>
+      <div class="mixl">${PTOPICS.map(t=>`<div class="mixr"><label class="nselw"><input type="checkbox" name="nsel" data-t="${t.id}"><span>${typo(ptName(t))}</span></label><select id="nq-${t.id}" name="nmix" data-t="${t.id}" aria-label="Nombre de questions : ${esc(ptName(t))}">${Array.from({length:t.nq?Math.min(13,t.nq+1):16},(_,k)=>`<option>${k}</option>`).join('')}</select></div>`).join('')}</div>
       <p class="note" id="ntot" role="status">Total : 0 question</p>
       ${SITE_TS?'':`<p><button class="linkbtn" data-action="pbacmix">Préremplir comme un sujet de bac : 12 automatismes différents, réponse courte, 20 minutes</button></p>`}</fieldset>
     <fieldset class="field"${SITE_TS?' hidden':''}><legend>Format des questions</legend><div class="modes">
@@ -4553,6 +4570,7 @@ function newView(box){
       <label class="mode hardmode"><input type="radio" name="nfmt" value="hard"><span><b>Mode hardcore2ouf</b><small>Réponse rédigée, et trois questions sur quatre sont les versions les plus coriaces des automatismes choisis (grands nombres, signes moins, fractions, décimaux). La quatrième reste classique : difficile, mais personne ne termine à zéro. Les élèves voient que le mode est activé.</small></span></label>
     </div></fieldset>
     <div class="field" style="max-width:220px"><label for="nmin">Durée (minutes)</label><input id="nmin" type="text" inputmode="numeric" value="15"></div>
+    <label class="chk wide" id="nttw" hidden><input type="checkbox" id="ntt"><span><b>Cette durée est celle des élèves en tiers temps</b><small>À cocher si les tiers temps doivent aussi avoir fini dans ce temps (par exemple 20 minutes de créneau en tout) : la durée des autres élèves est alors réduite d’un quart, et le nombre de questions calculé sur cette durée.</small></span></label>
     <label class="chk wide"><input type="checkbox" id="nperso" checked><span><b>Valeurs différentes pour chaque élève</b><small>Recommandé : les questions sont de même nature, mais chaque élève a des nombres différents, ce qui évite que les voisins se copient.</small></span></label>
     <p class="note">Le temps majoré (× 1,33) est appliqué automatiquement aux élèves de la liste « Tiers temps ».</p>
     <p class="err" id="nerr" role="alert"></p>
@@ -4560,13 +4578,47 @@ function newView(box){
   </div>`;
 }
 function readMix(){const m={};document.querySelectorAll('select[name=nmix]').forEach(x=>{const c=+x.value;if(c)m[x.dataset.t]=c});return m}
-function mixChanged(){const el=document.getElementById('ntot');if(!el)return;const t=Object.values(readMix()).reduce((a,b)=>a+b,0);el.textContent='Total : '+t+' question'+(t>1?'s':'')}
+function mixChanged(){
+  const el=document.getElementById('ntot');if(!el)return;
+  document.querySelectorAll('select[name=nmix]').forEach(x=>{const c=document.querySelector(`input[name=nsel][data-t="${x.dataset.t}"]`);if(c)c.checked=+x.value>0});
+  const t=Object.values(readMix()).reduce((a,b)=>a+b,0);el.textContent='Total : '+t+' question'+(t>1?'s':'')}
+/* ----- Durée imposée : le nombre de questions par automatisme est calculé -----
+ * Temps de référence par question : 100 s en réponse rédigée (le bac donne 12 automatismes en 20 minutes),
+ * 90 s en QCM, 150 s en mode hardcore2ouf. Le temps majoré des tiers temps reste × 4/3. */
+const SEC_Q={qcm:90,ecrit:100,hard:150};
+const modeDuree=()=>{const r=document.querySelector('input[name=nmode]:checked');return !!r&&r.value==='duree'};
+function durNormale(){
+  const m=parseInt((document.getElementById('nmin')||{}).value,10);
+  const tt=modeDuree()&&(document.getElementById('ntt')||{}).checked;
+  return tt?Math.floor(m*3/4):m;
+}
+const minSec=x=>{const s=Math.round(x*60),m=Math.floor(s/60),r=s%60;return m+' min'+(r?' '+String(r).padStart(2,'0')+' s':'')};
+function dureeChanged(){
+  const box=document.querySelector('.mixl');if(!box)return;
+  const on=modeDuree();box.classList.toggle('dmode',on);
+  const ttw=document.getElementById('nttw');if(ttw)ttw.hidden=!on;
+  const sels=[...document.querySelectorAll('select[name=nmix]')];
+  sels.forEach(x=>{x.disabled=on});
+  if(!on){mixChanged();return}
+  const picked=sels.filter(x=>{const c=document.querySelector(`input[name=nsel][data-t="${x.dataset.t}"]`);return c&&c.checked});
+  const fv=(document.querySelector('input[name=nfmt]:checked')||{}).value||'qcm',sec=SITE_TS?60:SEC_Q[fv]||90;
+  const min=durNormale(),el=document.getElementById('ntot');
+  sels.forEach(x=>{x.value='0'});
+  if(!picked.length||!(min>=1)){el.textContent=picked.length?'Indiquer une durée.':'Cocher au moins un '+(SITE_TS?'chapitre':'automatisme')+'.';return}
+  const cap=x=>x.options.length-1;
+  let tot=Math.max(3,Math.min(30,Math.floor(min*60/sec)));tot=Math.max(tot,Math.min(30,picked.length));
+  const k=picked.length,base=Math.floor(tot/k);let rest=tot-base*k;
+  picked.forEach(x=>{let v=Math.max(1,base+(rest>0?1:0));if(rest>0)rest--;x.value=String(Math.min(v,cap(x)))});
+  const t=picked.reduce((a,x)=>a+(+x.value),0);
+  el.textContent=`Total : ${t} question${t>1?'s':''} (${picked.map(x=>x.value).join(' + ')}), soit environ ${Math.round(t*sec/60)} min de travail. Durée : ${minSec(min)} ; tiers temps : ${minSec(min*4/3)}.`
+    +(t>30?' Trop de questions : retirer des '+(SITE_TS?'chapitres':'automatismes')+' (30 au plus).':'');
+}
 const mixTxt=s=>s.topics.map(t=>((topicOf(t)||{}).name||t)+(s.mix?' ('+s.mix[t]+')':'')).join(', ');
 async function createSession(){
   const err=document.getElementById('nerr'),btn=document.getElementById('ncbtn');
   const mix=readMix(),tot=Object.values(mix).reduce((a,b)=>a+b,0),topics=Object.keys(mix);
   if(tot<3||tot>30){err.textContent='Le nombre total de questions doit être compris entre 3 et 30.';return}
-  const min=parseInt(document.getElementById('nmin').value,10);
+  const min=durNormale();
   if(!(min>=1&&min<=180)){err.textContent='Durée invalide (entre 1 et 180 minutes).';return}
   const fv=document.querySelector('input[name=nfmt]:checked').value;
   const p={title:document.getElementById('ntitle').value,topics,mix,fmt:fv==='hard'?'ecrit':fv,
@@ -4874,6 +4926,11 @@ function profRefresh(){
   }).withFailureHandler(()=>{if(btn)btn.disabled=false;note.textContent='Actualisation impossible pour le moment (connexion).'}).getResults(state.pin);
 }
 
+document.addEventListener('change',e=>{const t=e.target;if(!t||!document.querySelector('.mixl'))return;
+  if(t.name==='nsel'){if(modeDuree())dureeChanged();else{const x=document.getElementById('nq-'+t.dataset.t);if(x){x.value=t.checked?(+x.value||1)+'':'0';mixChanged()}}}
+  else if(t.name==='nmode'||t.id==='ntt'||(t.name==='nfmt'&&modeDuree()))dureeChanged();});
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='nmin'&&modeDuree())dureeChanged()});
+
 /* ================= Sujet type bac, version papier, suivi des élèves ================= */
 const BAC_N=12,BAC_MIN=20;   // partie automatismes : 12 questions à réponse courte, 6 points
 const shuffled=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -4900,6 +4957,7 @@ const bacBox=()=>`<section class="bacbox" aria-labelledby="bact"><div><h3 id="ba
 
 /* ----- Espace professeur : préremplir une évaluation comme un sujet de bac ----- */
 function bacPreset(){
+  const nb=document.querySelector('input[name=nmode][value=nb]');if(nb&&!nb.checked){nb.checked=true;dureeChanged()}
   const ids=new Set(shuffled(AUTOS.map(a=>a.id)).slice(0,BAC_N));
   document.querySelectorAll('select[name=nmix]').forEach(x=>{x.value=ids.has(x.dataset.t)?'1':'0'});
   const f=document.querySelector('input[name=nfmt][value=ecrit]');if(f)f.checked=true;
